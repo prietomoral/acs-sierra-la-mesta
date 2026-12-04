@@ -1,68 +1,213 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import React, { useState } from "react";
+import {
+  MATERIAS_IESO,
+  CURSOS_MATRICULACION,
+  NIVELES_ADAPTACION,
+  PERFILES_METODOLOGICOS,
+  MEDIDAS_APOYO_OPCIONES,
+} from "./data/curriculoExtremadura";
+import BarraProgreso from "./components/BarraProgreso";
+import PantallaInicio from "./components/PantallaInicio";
+import PantallaFase from "./components/PantallaFase";
+import DocumentoFinal from "./components/DocumentoFinal";
+
+export default function CoPilotoACSPage() {
+  const [pasoActual, setPasoActual] = useState<number>(0);
+  const [modo, setModo] = useState<"nuevo" | "pdf">("nuevo");
+  const [tipoSalidaPdf, setTipoSalidaPdf] = useState<"material" | "acs">("material");
+
+  const [asignatura, setAsignatura] = useState<string>(MATERIAS_IESO[0]);
+  const [otraAsignatura, setOtraAsignatura] = useState<string>("");
+  const [curso, setCurso] = useState<string>(CURSOS_MATRICULACION[0]);
+  const [nivelAdaptado, setNivelAdaptado] = useState<string>(NIVELES_ADAPTACION[2]);
+  const [metodologias, setMetodologias] = useState<string[]>([
+    PERFILES_METODOLOGICOS[0],
+    PERFILES_METODOLOGICOS[1],
+  ]);
+  const [medidasApoyo, setMedidasApoyo] = useState<string[]>([
+    MEDIDAS_APOYO_OPCIONES[0],
+    MEDIDAS_APOYO_OPCIONES[3],
+  ]);
+  const [observaciones, setObservaciones] = useState<string>("");
+
+  const [nombrePdf, setNombrePdf] = useState<string>("");
+  const [paginasPdf, setPaginasPdf] = useState<number>(0);
+  const [textoPdf, setTextoPdf] = useState<string>("");
+
+  const [contenidosFases, setContenidosFases] = useState<Record<number, string>>({});
+  const [cargando, setCargando] = useState<boolean>(false);
+  const [segundosEspera, setSegundosEspera] = useState<number>(0);
+  const [errorMsg, setErrorMsg] = useState<string>("");
+
+  const materiaFinal =
+    asignatura === "Otra materia / Taller" && otraAsignatura.trim()
+      ? otraAsignatura.trim()
+      : asignatura;
+
+  const ejecutarFase = async (numeroFase: number, ajusteOpcional: string = "") => {
+    if (modo === "pdf" && !textoPdf.trim()) {
+      setErrorMsg("Adjunta un archivo PDF o pega el texto del documento a adaptar.");
+      return;
+    }
+
+    setErrorMsg("");
+    setCargando(true);
+    setSegundosEspera(0);
+
+    const intervalo = setInterval(() => {
+      setSegundosEspera((prev) => prev + 1);
+    }, 1000);
+
+    try {
+      const res = await fetch("/api/generar-fase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fase: numeroFase,
+          modo,
+          tipoSalidaPdf,
+          datosBase: {
+            asignatura: materiaFinal,
+            curso,
+            nivelAdaptado,
+            metodologias,
+            medidasApoyo,
+            observaciones,
+          },
+          textoPdf: modo === "pdf" ? textoPdf : "",
+          instruccionAjuste: ajusteOpcional,
+          fasesPrevias: {
+            fase1: contenidosFases[1] || "",
+            fase2: contenidosFases[2] || "",
+            fase3: contenidosFases[3] || "",
+            fase4: contenidosFases[4] || "",
+          },
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No se pudo generar esta fase.");
+
+      setContenidosFases((prev) => ({
+        ...prev,
+        [numeroFase]: data.contenido,
+      }));
+      setPasoActual(numeroFase);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (err: any) {
+      setErrorMsg(err.message || "Error inesperado al conectar con el servidor.");
+    } finally {
+      clearInterval(intervalo);
+      setCargando(false);
+    }
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+    <div className="min-h-screen bg-slate-50 text-slate-800 font-sans">
+      <BarraProgreso
+        pasoActual={pasoActual}
+        contenidosFases={contenidosFases}
+        cargando={cargando}
+        onCambiarPaso={setPasoActual}
+      />
+
+      <main className="max-w-5xl mx-auto px-4 py-6">
+        {pasoActual > 0 && pasoActual < 5 && (
+          <div className="no-print mb-5 bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+              <span>
+                <strong className="text-slate-500">Materia:</strong>{" "}
+                <span className="font-semibold text-emerald-900">{materiaFinal}</span>
+              </span>
+              <span>
+                <strong className="text-slate-500">Curso:</strong>{" "}
+                <span className="font-semibold text-slate-800">{curso}</span>
+              </span>
+              <span>
+                <strong className="text-slate-500">Nivel adaptado:</strong>{" "}
+                <span className="font-semibold text-slate-800">{nivelAdaptado}</span>
+              </span>
+              {modo === "pdf" && nombrePdf && (
+                <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-800 border border-amber-200 px-2.5 py-0.5 rounded-full text-xs font-medium">
+                  PDF: {nombrePdf} ({tipoSalidaPdf === "material" ? "Adaptación Examen/Tarea" : "ACS 11 puntos"})
+                </span>
+              )}
+            </div>
+            <span className="text-xs text-slate-400">
+              Datos bloqueados (LOPD activa · Sin datos personales)
+            </span>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="no-print mb-5 bg-red-50 border-l-4 border-red-600 text-red-800 p-4 rounded-r-lg text-sm">
+            <strong>Aviso:</strong> {errorMsg}
+          </div>
+        )}
+
+        {pasoActual === 0 && (
+          <PantallaInicio
+            modo={modo}
+            setModo={setModo}
+            tipoSalidaPdf={tipoSalidaPdf}
+            setTipoSalidaPdf={setTipoSalidaPdf}
+            asignatura={asignatura}
+            setAsignatura={setAsignatura}
+            otraAsignatura={otraAsignatura}
+            setOtraAsignatura={setOtraAsignatura}
+            curso={curso}
+            setCurso={setCurso}
+            nivelAdaptado={nivelAdaptado}
+            setNivelAdaptado={setNivelAdaptado}
+            metodologias={metodologias}
+            setMetodologias={setMetodologias}
+            medidasApoyo={medidasApoyo}
+            setMedidasApoyo={setMedidasApoyo}
+            observaciones={observaciones}
+            setObservaciones={setObservaciones}
+            nombrePdf={nombrePdf}
+            setNombrePdf={setNombrePdf}
+            paginasPdf={paginasPdf}
+            setPaginasPdf={setPaginasPdf}
+            textoPdf={textoPdf}
+            setTextoPdf={setTextoPdf}
+            cargando={cargando}
+            segundosEspera={segundosEspera}
+            onError={setErrorMsg}
+            onIniciarFase1={() => ejecutarFase(1)}
+          />
+        )}
+
+        {pasoActual >= 1 && pasoActual <= 4 && (
+          <PantallaFase
+            pasoActual={pasoActual}
+            contenido={contenidosFases[pasoActual] || ""}
+            onActualizarContenido={(txt) =>
+              setContenidosFases((prev) => ({ ...prev, [pasoActual]: txt }))
+            }
+            cargando={cargando}
+            segundosEspera={segundosEspera}
+            onRegenerarConAjuste={(ajuste) => ejecutarFase(pasoActual, ajuste)}
+            onVolver={() => setPasoActual(pasoActual - 1)}
+            onAvanzar={() => ejecutarFase(pasoActual + 1)}
+          />
+        )}
+
+        {pasoActual === 5 && (
+          <DocumentoFinal
+            contenidoFinal={contenidosFases[5] || ""}
+            onActualizarFinal={(txt) =>
+              setContenidosFases((prev) => ({ ...prev, 5: txt }))
+            }
+            onVolverFase4={() => setPasoActual(4)}
+            onNuevaAdaptacion={() => {
+              setContenidosFases({});
+              setPasoActual(0);
+            }}
+          />
+        )}
       </main>
     </div>
   );
